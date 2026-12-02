@@ -1,0 +1,38 @@
+# Offline shim for CMake's ExternalProject (mayhem integration, not upstream code).
+# build.sh puts mayhem/cmake first on CMAKE_MODULE_PATH, so every `include(ExternalProject)` in
+# cmake/external/*.cmake lands here. It loads the stock module, then rewrites each `URL <remote>`
+# argument to the pre-fetched, sha256-pinned archive of the same name in $PADDLE_LITE_DL_DIR
+# (baked into the image under /opt/toolchains/deps), so the build never touches the network.
+include_guard(GLOBAL)
+include("${CMAKE_ROOT}/Modules/ExternalProject.cmake")
+
+function(ExternalProject_Add)
+  if(NOT DEFINED PADDLE_LITE_DL_DIR)
+    message(FATAL_ERROR "mayhem ExternalProject shim: PADDLE_LITE_DL_DIR is not set")
+  endif()
+  set(code "_ExternalProject_Add(")
+  set(next_is_url FALSE)
+  math(EXPR last "${ARGC} - 1")
+  foreach(i RANGE 0 ${last})
+    set(a "${ARGV${i}}")
+    if(next_is_url)
+      get_filename_component(fn "${a}" NAME)
+      string(REPLACE "PaddleLite_ThirdParty%2F" "" fn "${fn}")
+      set(a "${PADDLE_LITE_DL_DIR}/${fn}")
+      if(NOT EXISTS "${a}")
+        message(FATAL_ERROR "mayhem ExternalProject shim: ${ARGV0} wants ${fn}, not cached in ${PADDLE_LITE_DL_DIR}")
+      endif()
+      set(next_is_url FALSE)
+    elseif(a STREQUAL "URL")
+      set(next_is_url TRUE)
+    elseif(a STREQUAL "GIT_REPOSITORY" AND i LESS last)
+      math(EXPR j "${i} + 1")
+      if(NOT "${ARGV${j}}" STREQUAL "")
+        message(FATAL_ERROR "mayhem ExternalProject shim: ${ARGV0} wants a git clone of ${ARGV${j}}; not available offline")
+      endif()
+    endif()
+    string(APPEND code " [==[${a}]==]")
+  endforeach()
+  string(APPEND code ")")
+  cmake_language(EVAL CODE "${code}")
+endfunction()

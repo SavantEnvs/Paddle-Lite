@@ -1,0 +1,12 @@
+project: savantenvs/Paddle-Lite
+target: fuzz_cxx_params
+
+cmds:
+  - cmd: /mayhem/fuzz_cxx_params
+    libfuzzer: true
+    timeout: 10
+    max_length: 65536
+
+testsuite:
+  - https://$MAYHEM_DOMAIN/$MAYHEM_PROJECT/$MAYHEM_TARGET/testsuite.tar
+  - file://mayhem/fuzz_cxx_params/testsuite
